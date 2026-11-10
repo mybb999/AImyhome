@@ -427,9 +427,9 @@
           v-if="editingCardId"
           class="text-label-sm text-red-400 hover:text-red-300 transition-colors disabled:opacity-40"
           :disabled="cardSaving || deletingCard"
-          @click="requestDeleteCard"
+          @click="openDeleteConfirm"
         >
-          {{ deletingCard ? '删除中…' : (deleteConfirm ? '确认删除？' : '删除角色卡') }}
+          删除角色卡
         </button>
         <div class="ml-auto flex justify-end gap-2">
           <button class="btn-ghost text-body-sm" :disabled="deletingCard" @click="showCardForm = false">取消</button>
@@ -438,6 +438,33 @@
             {{ cardSaving ? '保存中…' : (editingCardId ? '保存修改' : '保存') }}
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 删除角色卡确认弹窗(叠在编辑弹窗之上) ── -->
+  <div v-if="showDeleteConfirm" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4"
+    @click.self="cancelDelete">
+    <div class="w-full max-w-sm card p-5" role="dialog" aria-modal="true" aria-labelledby="delete-card-title">
+      <div class="flex items-start gap-3">
+        <span class="text-xl leading-none">⚠️</span>
+        <div class="min-w-0">
+          <h3 id="delete-card-title" class="text-headline-md text-on-surface">删除角色卡</h3>
+          <p class="mt-1.5 text-body-md text-on-surface-variant">
+            确定删除「{{ deletingCardName }}」吗？删除后无法恢复，历史会话会保留。
+          </p>
+        </div>
+      </div>
+      <p v-if="deleteError" class="mt-2 text-label-sm text-red-400">{{ deleteError }}</p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button class="btn-ghost text-body-sm" :disabled="deletingCard" @click="cancelDelete">取消</button>
+        <button
+          class="rounded-lg px-4 py-2 text-body-sm font-semibold bg-red-500 text-white hover:bg-red-600 disabled:opacity-40 transition-colors"
+          :disabled="deletingCard"
+          @click="deleteCard"
+        >
+          {{ deletingCard ? '删除中…' : '确认删除' }}
+        </button>
       </div>
     </div>
   </div>
@@ -562,7 +589,8 @@ const selectedCardId = ref<number | null>(null)
 const showCardForm = ref(false)
 const editingCardId = ref<number | null>(null)   // null = 新建;有值 = 编辑
 const deletingCard = ref(false)
-const deleteConfirm = ref(false)                 // 第一次点「删除」进入二次确认
+const showDeleteConfirm = ref(false)
+const deleteError = ref('')
 const cardSaving = ref(false)
 const cardError = ref('')
 const emptyCardForm = () => ({
@@ -573,6 +601,10 @@ const cardForm = ref(emptyCardForm())
 // 当前选中的卡名(显示在模型按钮上,让用户知道用的是哪张卡)
 const currentCardName = computed(() =>
   roleCards.value.find(c => c.id === selectedCardId.value)?.name || ''
+)
+// 删除确认弹窗里显示实际要删的卡名(以已保存的卡为准)
+const deletingCardName = computed(() =>
+  roleCards.value.find(c => c.id === editingCardId.value)?.name || cardForm.value.name.trim() || '这张角色卡'
 )
 
 // 当前选中模型的中文名,显示在顶栏切换按钮上
@@ -1300,7 +1332,8 @@ function openNewCard() {
   editingCardId.value = null
   cardForm.value = emptyCardForm()
   cardError.value = ''
-  deleteConfirm.value = false
+  showDeleteConfirm.value = false
+  deleteError.value = ''
   showCardForm.value = true
 }
 
@@ -1317,7 +1350,8 @@ function openCard(c: RoleCard) {
     system_prompt: c.system_prompt,
   }
   cardError.value = ''
-  deleteConfirm.value = false
+  showDeleteConfirm.value = false
+  deleteError.value = ''
   showCardForm.value = true
 }
 
@@ -1363,21 +1397,24 @@ async function saveCard() {
   }
 }
 
-// 删除:第一次点击进入二次确认,第二次才真正请求
-function requestDeleteCard() {
+// 删除:编辑弹窗里点「删除角色卡」→ 独立确认弹窗 → 确认后请求
+function openDeleteConfirm() {
   if (!editingCardId.value || deletingCard.value) return
-  if (!deleteConfirm.value) {
-    deleteConfirm.value = true
-    return
-  }
-  void deleteCard()
+  deleteError.value = ''
+  showDeleteConfirm.value = true
+}
+
+function cancelDelete() {
+  if (deletingCard.value) return
+  showDeleteConfirm.value = false
+  deleteError.value = ''
 }
 
 async function deleteCard() {
   const id = editingCardId.value
   if (id == null) return
   deletingCard.value = true
-  cardError.value = ''
+  deleteError.value = ''
   try {
     const res = await fetch(`/api/agent/role-cards/${id}`, {
       method: 'DELETE',
@@ -1395,12 +1432,12 @@ async function deleteCard() {
         localStorage.removeItem('agent-card')
       }
     }
+    showDeleteConfirm.value = false
     showCardForm.value = false
     editingCardId.value = null
-    deleteConfirm.value = false
     cardForm.value = emptyCardForm()
   } catch (e: any) {
-    cardError.value = e.message || '删除失败'
+    deleteError.value = e.message || '删除失败'
   } finally {
     deletingCard.value = false
   }
