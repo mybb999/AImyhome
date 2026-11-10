@@ -422,12 +422,22 @@
         </div>
       </div>
       <p v-if="cardError" class="mt-2 text-label-sm text-red-400">{{ cardError }}</p>
-      <div class="mt-4 flex justify-end gap-2">
-        <button class="btn-ghost text-body-sm" @click="showCardForm = false">取消</button>
-        <button class="chip bg-brand-accent text-on-primary disabled:opacity-40"
-          :disabled="cardSaving || !cardFormValid" @click="saveCard">
-          {{ cardSaving ? '保存中…' : (editingCardId ? '保存修改' : '保存') }}
+      <div class="mt-4 flex items-center justify-between gap-2">
+        <button
+          v-if="editingCardId"
+          class="text-label-sm text-red-400 hover:text-red-300 transition-colors disabled:opacity-40"
+          :disabled="cardSaving || deletingCard"
+          @click="requestDeleteCard"
+        >
+          {{ deletingCard ? '删除中…' : (deleteConfirm ? '确认删除？' : '删除角色卡') }}
         </button>
+        <div class="ml-auto flex justify-end gap-2">
+          <button class="btn-ghost text-body-sm" :disabled="deletingCard" @click="showCardForm = false">取消</button>
+          <button class="chip bg-brand-accent text-on-primary disabled:opacity-40"
+            :disabled="cardSaving || deletingCard || !cardFormValid" @click="saveCard">
+            {{ cardSaving ? '保存中…' : (editingCardId ? '保存修改' : '保存') }}
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -551,6 +561,8 @@ const roleCards = ref<RoleCard[]>([])
 const selectedCardId = ref<number | null>(null)
 const showCardForm = ref(false)
 const editingCardId = ref<number | null>(null)   // null = 新建;有值 = 编辑
+const deletingCard = ref(false)
+const deleteConfirm = ref(false)                 // 第一次点「删除」进入二次确认
 const cardSaving = ref(false)
 const cardError = ref('')
 const emptyCardForm = () => ({
@@ -1288,6 +1300,7 @@ function openNewCard() {
   editingCardId.value = null
   cardForm.value = emptyCardForm()
   cardError.value = ''
+  deleteConfirm.value = false
   showCardForm.value = true
 }
 
@@ -1304,6 +1317,7 @@ function openCard(c: RoleCard) {
     system_prompt: c.system_prompt,
   }
   cardError.value = ''
+  deleteConfirm.value = false
   showCardForm.value = true
 }
 
@@ -1346,6 +1360,49 @@ async function saveCard() {
     cardError.value = e.message || '保存失败'
   } finally {
     cardSaving.value = false
+  }
+}
+
+// 删除:第一次点击进入二次确认,第二次才真正请求
+function requestDeleteCard() {
+  if (!editingCardId.value || deletingCard.value) return
+  if (!deleteConfirm.value) {
+    deleteConfirm.value = true
+    return
+  }
+  void deleteCard()
+}
+
+async function deleteCard() {
+  const id = editingCardId.value
+  if (id == null) return
+  deletingCard.value = true
+  cardError.value = ''
+  try {
+    const res = await fetch(`/api/agent/role-cards/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${authToken.value}` },
+    })
+    const data = await res.json().catch(() => null)
+    if (!res.ok) throw new Error(data?.statusMessage || data?.detail || '删除失败')
+
+    roleCards.value = roleCards.value.filter(c => c.id !== id)
+    if (selectedCardId.value === id) {
+      const next = roleCards.value[0]?.id ?? null
+      if (next != null) selectCard(next)
+      else {
+        selectedCardId.value = null
+        localStorage.removeItem('agent-card')
+      }
+    }
+    showCardForm.value = false
+    editingCardId.value = null
+    deleteConfirm.value = false
+    cardForm.value = emptyCardForm()
+  } catch (e: any) {
+    cardError.value = e.message || '删除失败'
+  } finally {
+    deletingCard.value = false
   }
 }
 
