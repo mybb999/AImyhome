@@ -32,6 +32,16 @@
         聊天工具
       </NuxtLink>
       <NuxtLink
+        to="/virtual-role"
+        class="px-2 lg:px-4 py-2 rounded-lg text-body-sm lg:text-body-md font-medium whitespace-nowrap transition-all duration-200"
+        :class="isVirtualRoleActive
+          ? 'text-brand-accent bg-brand-accent/10'
+          : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-high/50'"
+      >
+        <span class="hidden lg:inline">虚拟角色对话</span>
+        <span class="lg:hidden">虚拟角色</span>
+      </NuxtLink>
+      <NuxtLink
         to="/blog"
         class="px-2 lg:px-4 py-2 rounded-lg text-body-sm lg:text-body-md font-medium whitespace-nowrap transition-all duration-200"
         :class="isBlogActive
@@ -51,5 +61,6 @@ const route = useRoute()
 
 const isHomeActive = computed(() => route.path === '/')
 const isAiAgentActive = computed(() => route.path.startsWith('/ai-agent'))
+const isVirtualRoleActive = computed(() => route.path.startsWith('/virtual-role'))
 const isBlogActive = computed(() => route.path.startsWith('/blog'))
 </script>

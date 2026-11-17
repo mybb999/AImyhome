@@ -30,6 +30,8 @@ AImyhome/
 │
 ├── pages/
 │   ├── index.vue              # 首页（名片区 + 博客列表 + 留言板）
+│   ├── ai-agent.vue           # 聊天工具（普通模型）
+│   ├── virtual-role.vue       # 虚拟角色对话（角色卡）
 │   └── blog/
 │       └── [slug].vue         # 博客详情页（目录 + 正文）
 │
@@ -45,7 +47,7 @@ AImyhome/
 │   │   ├── BlogToc.vue            # 文章目录 + Scrollspy
 │   │   └── BlogSidebar.vue        # 博客侧栏
 │   ├── agent/                 # AI Agent 组件
-│   │   ├── ChatPanel.vue          # 聊天面板（消息列表 + 输入框 + 流式逻辑）
+│   │   ├── ChatPanel.vue          # 聊天面板（mode=chat / role；消息 + 流式逻辑）
 │   │   └── ChatMessage.vue        # 单条消息气泡（Markdown 渲染）
 │   └── shared/                # 共用组件
 │       ├── BlogList.vue           # 文章列表（含骨架屏/空状态/动画）
@@ -71,6 +73,7 @@ AImyhome/
 │
 ├── docs/                      # 项目标准文档
 │   ├── README.md              # 文档索引
+│   ├── PRD-v1.2.0.md          # 需求规格 v1.2.0（虚拟角色对话）
 │   ├── PRD-v1.1.0.md          # 需求规格 v1.1.0
 │   ├── PRD-v1.0.0.md          # 需求规格 v1.0.0
 │   ├── DESIGN.md              # Midnight Slate 设计规范
@@ -90,10 +93,26 @@ Markdown 文件 ──→ server/api/blog.ts ──→ BlogList (首页列表)
 
 Twikoo（浏览器）──→ /api/twikoo ──→ 自建 tkserver（127.0.0.1:8080，LokiJS）
 
-浏览器 (ChatPanel.vue) ──→ server/api/agent.post.ts ──→ 智谱 GLM API
-        ▲                                              │
-        └────────── SSE 流式响应 ──────────────────────┘
+浏览器 (ChatPanel.vue, mode=chat|role) ──→ server/api/agent.post.ts ──→ Python Agent
+        ▲                                                                  │
+        └────────────────────── SSE 流式响应 ──────────────────────────────┘
+
+会话记录:conversations.mode = chat | role
+  - 聊天工具只读 chat,虚拟角色对话只读 role
+  - /api/conversations?mode=... 过滤;新建时传 mode
+  - /api/agent 校验模型类型与会话 mode 一致
 ```
+
+## 虚拟角色对话（v1.2.0）
+
+- 页面:`pages/virtual-role.vue`,顶部导航「虚拟角色对话」
+- `ChatPanel` 通过 `mode` 复用同一套聊天壳:
+  - `chat`:普通模型,无角色卡入口
+  - `role`:角色卡模型、角色卡选择/管理、重新生成/版本切换
+- 登录态复用 `useAgentAuth` 的 `localStorage`(`agent-token` / `agent-user`),
+  两个模块账号互通
+- 会话按 `conversations.mode` 隔离,每个 mode 各自有主会话;
+  旧会话默认 `chat`,继续留在聊天工具
 
 ## 渲染策略
 

@@ -11,10 +11,9 @@ export function useAgentAuth() {
   // 页面加载时恢复登录态(localStorage 里有 token 就还登录着)
   function restore() {
     const savedToken = localStorage.getItem('agent-token')
-    if (savedToken) {
-      token.value = savedToken
-    }
+    token.value = savedToken || ''
     const savedUser = localStorage.getItem('agent-user')
+    user.value = null
     if (savedUser) {
       try {
         user.value = JSON.parse(savedUser)

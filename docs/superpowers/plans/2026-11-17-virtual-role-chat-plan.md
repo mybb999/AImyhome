@@ -3,6 +3,17 @@
 > 设计见 `docs/superpowers/specs/2026-11-17-virtual-role-chat-design.md`
 > 产品版本说明见 `docs/PRD-v1.2.0.md`
 
+## 执行状态（2026-11-17）
+
+- [x] Task 0 文档与版本
+- [x] Task 1 Agent 会话模式（真库脚本 + API 模式校验通过）
+- [x] Task 2 博客会话代理
+- [x] Task 3 ChatPanel 分模式
+- [x] Task 4 新页面与导航
+- [x] Task 5 登录共享 与未登录空态
+- [x] Task 6 本地验证（pytest / build / 真库 / CDP）
+- [ ] Task 7 线上部署与线上一轮回归
+
 ## Task 0：文档与版本（本次）
 
 - [x] 新增 v1.2.0 PRD / 版本更新说明

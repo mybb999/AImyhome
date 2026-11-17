@@ -148,15 +148,15 @@
       <div class="flex flex-wrap items-center justify-between gap-2 pb-3 lg:pb-4 border-b border-brand-border shrink-0 px-3 lg:px-4 pt-3 lg:pt-4">
         <div class="min-w-0">
           <h1 class="text-headline-md lg:text-headline-lg text-on-surface flex items-center gap-2 lg:gap-3 whitespace-nowrap">
-            🤖 聊天工具
+            {{ isRoleMode ? '🎭 虚拟角色对话' : '🤖 聊天工具' }}
           </h1>
           <p class="hidden lg:block mt-1 text-body-md text-on-surface-variant">
-            AI 驱动 · 智能助手
+            {{ isRoleMode ? '角色卡 · 情景对话' : 'AI 驱动 · 智能助手' }}
           </p>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <!-- Model selector -->
-          <div v-if="models.length > 1" class="relative">
+          <!-- Model selector:聊天工具=普通模型;虚拟角色=角色卡 + 角色卡模型 -->
+          <div v-if="isRoleMode ? cardModels.length > 0 : models.length > 1" class="relative">
             <button
               class="chip cursor-pointer hover:bg-surface-high/50 transition-colors whitespace-nowrap"
               :disabled="isStreaming"
@@ -165,7 +165,7 @@
             >
               <span class="status-dot" />
               <span>{{ currentModelName }}</span>
-              <span v-if="selectedModel.startsWith('dzmm:') && currentCardName"
+              <span v-if="isRoleMode && selectedModel.startsWith('dzmm:') && currentCardName"
                 class="text-label-sm text-on-surface-variant/60">· {{ currentCardName }}</span>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="6 9 12 15 18 9" />
@@ -173,93 +173,86 @@
             </button>
             <div v-if="showModelMenu" class="fixed inset-0 z-10" @click="showModelMenu = false" />
             <div v-if="showModelMenu" class="absolute right-0 top-full mt-2 w-64 card p-2 z-20 space-y-1">
-              <button
-                v-for="m in models"
-                :key="m.id"
-                class="w-full text-left px-3 py-2 rounded-lg text-body-md transition-colors"
-                :class="selectedModel === m.id
-                  ? 'text-brand-accent bg-brand-accent/10'
-                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-high/50'"
-                @click="selectModel(m.id)"
-              >
-                <div class="font-medium">{{ m.name }}</div>
-                <div class="text-label-sm text-on-surface-variant/60">{{ m.description }}</div>
-              </button>
-
-              <!-- 角色卡模型(仅 lucas 可见):一级分组 → 展开二级模型列表 -->
-              <template v-if="cardModels.length">
-                <div class="border-t border-brand-border my-1" />
+              <!-- 聊天工具:普通模型 -->
+              <template v-if="!isRoleMode">
                 <button
-                  class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-body-md text-on-surface-variant hover:text-on-surface hover:bg-surface-high/50 transition-colors"
-                  @click="showCardMenu = !showCardMenu"
+                  v-for="m in models"
+                  :key="m.id"
+                  class="w-full text-left px-3 py-2 rounded-lg text-body-md transition-colors"
+                  :class="selectedModel === m.id
+                    ? 'text-brand-accent bg-brand-accent/10'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-high/50'"
+                  @click="selectModel(m.id)"
                 >
-                  <span>角色卡模型</span>
-                  <span class="text-label-sm text-on-surface-variant/60">
-                    {{ cardModels.length }} 个 {{ showCardMenu ? '▴' : '▾' }}
-                  </span>
+                  <div class="font-medium">{{ m.name }}</div>
+                  <div class="text-label-sm text-on-surface-variant/60">{{ m.description }}</div>
                 </button>
-                <div v-if="showCardMenu" class="max-h-80 overflow-y-auto">
-                  <!-- 角色卡:先选卡(可新建),再选模型 -->
-                  <div class="px-2 pt-1 pb-1 text-label-sm text-on-surface-variant/60">角色卡</div>
-                  <div class="flex flex-wrap gap-1 px-1 pb-2">
-                    <button
-                      v-for="c in roleCards"
-                      :key="c.id"
-                      class="chip text-label-sm"
-                      :class="selectedCardId === c.id
-                        ? 'bg-brand-accent/15 text-brand-accent'
-                        : 'hover:bg-surface-high/50'"
-                      @click="openCard(c)"
-                    >
-                      {{ c.name }}
-                    </button>
-                    <button class="chip text-label-sm hover:bg-surface-high/50" @click="openNewCard">
-                      ＋ 新建
-                    </button>
-                  </div>
-                  <div v-if="!roleCards.length" class="px-2 pb-1 text-label-sm text-on-surface-variant/60">
-                    还没有角色卡，先新建一张
-                  </div>
-                  <div class="border-t border-brand-border my-1" />
+              </template>
 
-                  <div class="space-y-0.5">
-                    <button
-                      v-for="m in cardModels"
-                      :key="m.id"
-                      class="w-full text-left px-3 py-1.5 rounded-lg transition-colors"
-                      :class="[
-                        selectedModel === `dzmm:${m.id}`
-                          ? 'text-brand-accent bg-brand-accent/10'
-                          : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-high/50',
-                        m.available === false ? 'opacity-40 cursor-not-allowed' : '',
-                      ]"
-                      :disabled="m.available === false"
-                      @click="m.available !== false && selectModel(`dzmm:${m.id}`)"
-                    >
-                      <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-1.5">
-                          <span class="text-body-sm font-medium">{{ m.name }}</span>
-                          <span v-if="m.recommended" class="text-label-sm text-brand-accent">推荐</span>
-                          <span v-if="m.min_level" class="text-label-sm text-on-surface-variant/50">Lv.{{ m.min_level }}</span>
-                        </div>
-                        <span v-if="m.available === false" class="text-label-sm text-red-400/80">不可用</span>
+              <!-- 虚拟角色:角色卡 + 角色卡模型 -->
+              <template v-else>
+                <div class="px-2 pt-1 pb-1 text-label-sm text-on-surface-variant/60">角色卡</div>
+                <div class="flex flex-wrap gap-1 px-1 pb-2">
+                  <button
+                    v-for="c in roleCards"
+                    :key="c.id"
+                    class="chip text-label-sm"
+                    :class="selectedCardId === c.id
+                      ? 'bg-brand-accent/15 text-brand-accent'
+                      : 'hover:bg-surface-high/50'"
+                    @click="openCard(c)"
+                  >
+                    {{ c.name }}
+                  </button>
+                  <button class="chip text-label-sm hover:bg-surface-high/50" @click="openNewCard">
+                    ＋ 新建
+                  </button>
+                </div>
+                <div v-if="!roleCards.length" class="px-2 pb-1 text-label-sm text-on-surface-variant/60">
+                  还没有角色卡，先新建一张
+                </div>
+                <div class="border-t border-brand-border my-1" />
+
+                <div class="max-h-80 overflow-y-auto space-y-0.5">
+                  <button
+                    v-for="m in cardModels"
+                    :key="m.id"
+                    class="w-full text-left px-3 py-1.5 rounded-lg transition-colors"
+                    :class="[
+                      selectedModel === `dzmm:${m.id}`
+                        ? 'text-brand-accent bg-brand-accent/10'
+                        : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-high/50',
+                      m.available === false ? 'opacity-40 cursor-not-allowed' : '',
+                    ]"
+                    :disabled="m.available === false"
+                    @click="m.available !== false && selectModel(`dzmm:${m.id}`)"
+                  >
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-1.5">
+                        <span class="text-body-sm font-medium">{{ m.name }}</span>
+                        <span v-if="m.recommended" class="text-label-sm text-brand-accent">推荐</span>
+                        <span v-if="m.min_level" class="text-label-sm text-on-surface-variant/50">Lv.{{ m.min_level }}</span>
                       </div>
-                      <div v-if="m.description" class="text-label-sm text-on-surface-variant/70">
-                        {{ m.description }}
-                      </div>
-                      <div class="text-label-sm text-on-surface-variant/60">
-                        {{ m.id }}<template v-if="m.context_window"> · {{ Math.round(m.context_window / 1000) }}K</template>
-                        <template v-if="m.available === false && m.reason"> · {{ m.reason }}</template>
-                      </div>
-                      <div v-if="priceText(m) || latencyText(m)" class="text-label-sm text-on-surface-variant/50">
-                        {{ priceText(m) }}<template v-if="priceText(m) && latencyText(m)"> · </template>{{ latencyText(m) }}
-                      </div>
-                    </button>
-                  </div>
+                      <span v-if="m.available === false" class="text-label-sm text-red-400/80">不可用</span>
+                    </div>
+                    <div v-if="m.description" class="text-label-sm text-on-surface-variant/70">
+                      {{ m.description }}
+                    </div>
+                    <div class="text-label-sm text-on-surface-variant/60">
+                      {{ m.id }}<template v-if="m.context_window"> · {{ Math.round(m.context_window / 1000) }}K</template>
+                      <template v-if="m.available === false && m.reason"> · {{ m.reason }}</template>
+                    </div>
+                    <div v-if="priceText(m) || latencyText(m)" class="text-label-sm text-on-surface-variant/50">
+                      {{ priceText(m) }}<template v-if="priceText(m) && latencyText(m)"> · </template>{{ latencyText(m) }}
+                    </div>
+                  </button>
                 </div>
               </template>
             </div>
           </div>
+          <span v-else-if="isRoleMode" class="chip text-label-sm text-on-surface-variant/60">
+            {{ authUser ? '暂无角色卡模型' : '登录后选择角色卡' }}
+          </span>
 
           <button v-if="messages.length > 0" class="btn-ghost text-body-sm" :disabled="isStreaming" @click="clearChat">
             {{ confirmClear ? '确认清空?' : '清空对话' }}
@@ -271,12 +264,21 @@
       <div ref="messagesContainer" class="flex-1 overflow-y-auto py-4 space-y-4 scroll-smooth px-4">
         <!-- Empty state: welcome -->
         <div v-if="messages.length === 0" class="flex flex-col items-center justify-center h-full text-center px-4">
-          <div class="text-6xl mb-4">👋</div>
+          <div class="text-6xl mb-4">{{ isRoleMode ? '🎭' : '👋' }}</div>
           <p class="text-body-lg text-on-surface font-medium">
-            你好！我是 熊仔 的 AI 助手
+            {{ isRoleMode ? '选择角色卡开始对话' : '你好！我是 熊仔 的 AI 助手' }}
           </p>
           <p class="mt-2 text-body-md text-on-surface-variant max-w-md">
-            由豆包 / 智谱 / DeepSeek 多模型驱动。我可以聊 Node 全栈、前端开发、Vue、React、TypeScript、可视化等技术话题，有什么想了解的？
+            <template v-if="isRoleMode">
+              {{ !authUser
+                ? '登录后可选择角色卡模型，开始虚拟角色对话。'
+                : (roleCards.length
+                  ? '先选一张角色卡，再选模型；角色设定会随每轮对话发送给模型。'
+                  : '还没有角色卡，先点右上角模型菜单里的「＋ 新建」创建一张。') }}
+            </template>
+            <template v-else>
+              由豆包 / 智谱 / DeepSeek 多模型驱动。我可以聊 Node 全栈、前端开发、Vue、React、TypeScript、可视化等技术话题，有什么想了解的？
+            </template>
           </p>
         </div>
 
@@ -328,7 +330,7 @@
       <!-- ── Input area ── -->
       <div class="pt-3 border-t border-brand-border shrink-0 px-4 pb-4">
         <!-- 文档上传(仅会员;M4):解析成功挂在当前会话的临时库,直接开问 -->
-        <div v-if="authUser" class="mb-2 flex items-center gap-2">
+        <div v-if="authUser && !isRoleMode" class="mb-2 flex items-center gap-2">
           <label class="chip cursor-pointer hover:bg-surface-high/50 transition-colors">
             📄 上传文档
             <input type="file" accept=".pdf,.doc,.docx" class="hidden" :disabled="uploading"
@@ -342,7 +344,7 @@
         <!-- 记忆治理:上下文过长时提示压缩(手动按钮;超硬上限服务端自动兜底)。
              字数超过 5000 就显示计数(用户能看着它涨到阈值),超阈值再亮按钮;
              压缩反馈(compressMsg)单独算显示条件,压完字数掉下来也还能看到 -->
-        <div v-if="authUser && (historyChars > 5000 || compressMsg)" class="mb-2 flex items-center gap-2">
+        <div v-if="!isRoleMode && authUser && (historyChars > 5000 || compressMsg)" class="mb-2 flex items-center gap-2">
           <span v-if="historyChars > 5000" class="text-label-sm text-on-surface-variant/70">📊 上下文 {{ historyChars }} 字</span>
           <button
             v-if="historyChars > historyThreshold"
@@ -361,14 +363,18 @@
                    focus:outline-none focus:border-brand-accent/50 focus:ring-1 focus:ring-brand-accent/20
                    transition-colors duration-150
                    disabled:opacity-50 disabled:cursor-not-allowed" rows="1"
-            placeholder="输入你的问题...（Enter 发送，Shift+Enter 换行）" :disabled="isStreaming" @keydown="handleKeydown"
+            :placeholder="isRoleMode
+              ? (authUser ? '输入你的消息...（Enter 发送，Shift+Enter 换行）' : '登录后开始虚拟角色对话')
+              : '输入你的问题...（Enter 发送，Shift+Enter 换行）'"
+            :disabled="isStreaming || (isRoleMode && (!authUser || !selectedModel))" @keydown="handleKeydown"
             @input="autoResize" />
           <button class="shrink-0 px-5 py-2.5 rounded-lg font-semibold
                    bg-brand-accent text-on-primary
                    hover:bg-brand-accent-strong
                    disabled:opacity-40 disabled:cursor-not-allowed
                    transition-all duration-200
-                   flex items-center gap-2" :disabled="isStreaming || !input.trim()" @click="send">
+                   flex items-center gap-2"
+            :disabled="isStreaming || !input.trim() || (isRoleMode && (!authUser || !selectedModel))" @click="send">
             <template v-if="isStreaming">
               <span class="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
               <span class="w-1.5 h-1.5 rounded-full bg-current animate-pulse" style="animation-delay: 0.15s" />
@@ -384,7 +390,7 @@
   </div>
 
   <!-- ── 新建角色卡弹窗(仅 lucas 能打开,后端同样校验) ── -->
-  <div v-if="showCardForm" class="fixed inset-0 z-40 flex items-center justify-center bg-black/60 px-4"
+  <div v-if="isRoleMode && showCardForm" class="fixed inset-0 z-40 flex items-center justify-center bg-black/60 px-4"
     @click.self="showCardForm = false">
     <div class="w-full max-w-lg card p-5 max-h-[85vh] overflow-y-auto">
       <h3 class="text-headline-md text-on-surface">{{ editingCardId ? '角色卡详情 / 编辑' : '新建角色卡' }}</h3>
@@ -443,7 +449,7 @@
   </div>
 
   <!-- ── 删除角色卡确认弹窗(叠在编辑弹窗之上) ── -->
-  <div v-if="showDeleteConfirm" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4"
+  <div v-if="isRoleMode && showDeleteConfirm" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4"
     @click.self="cancelDelete">
     <div class="w-full max-w-sm card p-5" role="dialog" aria-modal="true" aria-labelledby="delete-card-title">
       <div class="flex items-start gap-3">
@@ -478,6 +484,10 @@ import { generateMessageId } from '~/types/chat'
 // 注意要解构成顶层 ref:模板里「普通对象里的 ref」不会自动解包(auth.user 永远是
 // truthy 的 Ref 对象,v-if 恒真 —— 实测踩过);解构后 user/token 在模板里直接用
 const { user: authUser, token: authToken, login, register, logout, restore: restoreAuth, changePassword } = useAgentAuth()
+// 同一套聊天框两种模式:chat = 聊天工具(普通模型);role = 虚拟角色对话(角色卡)
+const props = withDefaults(defineProps<{ mode?: 'chat' | 'role' }>(), { mode: 'chat' })
+const isRoleMode = computed(() => props.mode === 'role')
+const conversationMode = computed(() => (isRoleMode.value ? 'role' : 'chat'))
 // 登录态是否已从 localStorage 恢复(onMounted 里置 true):
 // 首屏 JS 未就绪前侧栏不渲染,避免闪出「登录表单」(SSR 时本地没 token 的默认形态)
 const authReady = ref(false)
@@ -516,17 +526,34 @@ const creditSub = computed(() => {
 })
 
 // 登录/退出时同步角色卡模型列表(lucas 登录后才拉得到)
-watch(authUser, (u) => {
+watch(authUser, async (u) => {
+  if (!isRoleMode.value) {
+    cardModels.value = []
+    roleCards.value = []
+    selectedCardId.value = null
+    if (u) {
+      await refreshConversations()
+      await loadModels()
+    } else {
+      conversations.value = []
+      currentConversationId.value = null
+      messages.value = []
+      await loadModels()
+    }
+    return
+  }
   if (u) {
-    fetchCardModels()
-    fetchRoleCards()
+    await fetchCardModels()
+    await fetchRoleCards()
+    await refreshConversations()
   } else {
     cardModels.value = []
     roleCards.value = []
     selectedCardId.value = null
-    if (selectedModel.value.startsWith('dzmm:') && models.value.length) {
-      selectModel(models.value[0]?.id || '')
-    }
+    selectedModel.value = ''
+    conversations.value = []
+    currentConversationId.value = null
+    messages.value = []
   }
 })
 
@@ -572,7 +599,6 @@ interface CardModel {
   thinking?: boolean
 }
 const cardModels = ref<CardModel[]>([])
-const showCardMenu = ref(false)
 
 // 角色卡(多张,可选可新建):字段和 Card-Chat API 的 card 对象一致
 interface RoleCard {
@@ -613,6 +639,7 @@ const currentModelName = computed(() => {
     const id = selectedModel.value.slice(5)
     return cardModels.value.find(m => m.id === id)?.name || '角色卡模型'
   }
+  if (isRoleMode.value) return '选择角色卡'
   return models.value.find(m => m.id === selectedModel.value)?.name || 'AI 助手'
 })
 
@@ -695,7 +722,7 @@ function handleLogout() {
 // 拉会话列表(服务端已排好:主会话置顶,分支按活跃倒序);
 // 还没选中任何会话时,自动进主会话 —— 刷新/登录进来就落在主会话上(豆包式)
 async function refreshConversations() {
-  const res = await fetch('/api/conversations', {
+  const res = await fetch(`/api/conversations?mode=${conversationMode.value}`, {
     headers: { Authorization: `Bearer ${authToken.value}` },
   })
   if (!res.ok) return
@@ -711,7 +738,11 @@ async function newConversation() {
   if (isStreaming.value) return
   const res = await fetch('/api/conversations', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${authToken.value}` },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${authToken.value}`,
+    },
+    body: JSON.stringify({ mode: conversationMode.value }),
   })
   if (!res.ok) {
     errorMessage.value = '新建会话失败,请重试'
@@ -866,6 +897,7 @@ async function handleUpload(e: Event) {
 async function send() {
   const content = input.value.trim()
   if (!content || isStreaming.value) return
+  if (isRoleMode.value && (!authUser.value || !selectedModel.value)) return
 
   errorMessage.value = ''
 
@@ -1087,7 +1119,7 @@ async function streamAgent(assistantIndex: number, body: Record<string, unknown>
 // 角色卡回答重新生成:只有最后一条 AI 回答能重生(记忆是线性的,
 // 重生旧对话会打乱后续上下文)。新回答替换当前气泡,旧版本由服务器存档
 async function regenerate() {
-  if (isStreaming.value || isThinking.value) return
+  if (!isRoleMode.value || isStreaming.value || isThinking.value) return
   const idx = messages.value.length - 1
   const lastMsg = messages.value[idx]
   if (!lastMsg || lastMsg.role !== 'assistant' || lastMsg.streaming) return
@@ -1129,7 +1161,7 @@ async function regenerate() {
 
 // 是否给这条消息显示重新生成按钮:仅角色卡模型 + 登录 + 最后一条 AI 回答
 function canRegenerateMsg(msg: ChatMessage): boolean {
-  if (!selectedModel.value.startsWith('dzmm:')) return false
+  if (!isRoleMode.value || !selectedModel.value.startsWith('dzmm:')) return false
   if (!authUser.value || currentConversationId.value == null) return false
   if (messages.value[messages.value.length - 1] !== msg) return false
   return msg.role === 'assistant' && !msg.streaming
@@ -1144,7 +1176,7 @@ function switchVersion(msg: ChatMessage, index: number) {
 // 拉当前会话的生成版本列表(角色卡重新生成),挂到最后一条 AI 回答上;
 // 失败不打扰对话,只是没有箭头
 async function fetchVersions() {
-  if (!authUser.value || currentConversationId.value == null) return
+  if (!isRoleMode.value || !authUser.value || currentConversationId.value == null) return
   try {
     const data = await $fetch<{ versions: { version_no: number; content: string }[] }>(
       `/api/agent/conversations/${currentConversationId.value}/versions`,
@@ -1241,13 +1273,16 @@ async function clearChat() {
 function selectModel(id: string) {
   selectedModel.value = id
   showModelMenu.value = false
-  showCardMenu.value = false
-  localStorage.setItem('agent-model', id)
+  localStorage.setItem(isRoleMode.value ? 'agent-model-role' : 'agent-model-chat', id)
 }
 
-// 普通模型列表:带上登录态 —— 收费模型(DeepSeek)只对白名单账号返回,
-// 游客/其他账号由服务端过滤掉。登录/退出后都要重新拉一次。
+// 普通模型列表:只有聊天工具需要。带上登录态 —— 收费模型(DeepSeek)
+// 只对白名单账号返回,游客/其他账号由服务端过滤掉。
 async function loadModels() {
+  if (isRoleMode.value) {
+    models.value = []
+    return
+  }
   try {
     const res = await fetch('/api/agent/models', {
       headers: authToken.value ? { Authorization: `Bearer ${authToken.value}` } : {},
@@ -1255,25 +1290,38 @@ async function loadModels() {
     if (!res.ok) return
     const data = await res.json()
     models.value = data.models || []
-    // 上次选的是角色卡模型(dzmm:xxx)就直接恢复 —— 它不在普通模型列表里;
-    // 名字要等 cardModels 拉回来才有,期间顶栏显示「角色卡模型」。
-    // 未登录不恢复角色卡(否则退出后仍选中一个发不出去的模型)
-    const saved = localStorage.getItem('agent-model')
-    if (saved?.startsWith('dzmm:') && authUser.value) {
-      selectedModel.value = saved
-    } else {
-      selectedModel.value = models.value.some(m => m.id === saved)
-        ? saved!
-        : (models.value[0]?.id || '')
-    }
+    // 新 key 按模块隔离;旧 agent-model 只兼容普通模型
+    const savedChat = localStorage.getItem('agent-model-chat')
+    const legacy = localStorage.getItem('agent-model')
+    const saved = savedChat ?? (legacy && !legacy.startsWith('dzmm:') ? legacy : null)
+    selectedModel.value = models.value.some(m => m.id === saved)
+      ? saved!
+      : (models.value[0]?.id || '')
   } catch {
     // keep selector hidden — chat still works with server default
   }
 }
 
-// 角色卡模型列表:只有 lucas 会拿到 200;其他人 403 → 列表为空,不显示级联
+// 角色卡模型:只有 role 模式 + lucas 会拿到;未登录/无权限 → 空列表
+function restoreRoleModel() {
+  if (!isRoleMode.value) return
+  const savedRole = localStorage.getItem('agent-model-role')
+  const legacy = localStorage.getItem('agent-model')
+  const saved = savedRole ?? (legacy?.startsWith('dzmm:') ? legacy : null)
+  const available = cardModels.value.filter(m => m.available !== false)
+  if (saved && available.some(m => `dzmm:${m.id}` === saved)) {
+    selectedModel.value = saved
+  } else {
+    selectedModel.value = available[0] ? `dzmm:${available[0].id}` : ''
+  }
+}
+
 async function fetchCardModels() {
-  if (!authToken.value) return
+  if (!isRoleMode.value || !authToken.value) {
+    cardModels.value = []
+    restoreRoleModel()
+    return
+  }
   try {
     const res = await fetch('/api/agent/card-models', {
       headers: { Authorization: `Bearer ${authToken.value}` },
@@ -1281,15 +1329,23 @@ async function fetchCardModels() {
     if (res.ok) {
       const data = await res.json()
       cardModels.value = data.models || []
+      restoreRoleModel()
+    } else if (!cardModels.value.length) {
+      // 首次加载失败/无权限才清空选择;刷新失败时保留已有选择
+      restoreRoleModel()
     }
   } catch {
-    // 拉不到就不显示级联菜单,不影响普通模型
+    if (!cardModels.value.length) restoreRoleModel()
   }
 }
 
-// 角色卡列表(同样只有 lucas 拉得到)
+// 角色卡列表(只有 role 模式 + lucas 拉得到)
 async function fetchRoleCards() {
-  if (!authToken.value) return
+  if (!isRoleMode.value || !authToken.value) {
+    roleCards.value = []
+    selectedCardId.value = null
+    return
+  }
   try {
     const res = await fetch('/api/agent/role-cards', {
       headers: { Authorization: `Bearer ${authToken.value}` },
@@ -1301,9 +1357,13 @@ async function fetchRoleCards() {
       selectedCardId.value = roleCards.value.some(c => c.id === saved)
         ? saved
         : (roleCards.value[0]?.id ?? null)
+    } else {
+      roleCards.value = []
+      selectedCardId.value = null
     }
   } catch {
-    // 无权限/失败 → 不显示卡片选择
+    roleCards.value = []
+    selectedCardId.value = null
   }
 }
 
@@ -1443,33 +1503,42 @@ async function deleteCard() {
   }
 }
 
+// 跨标签页登录/退出:storage 事件同步 token/user(同标签页路由切换靠重挂载恢复)
+function handleStorageAuth(e: StorageEvent) {
+  if (e.key === 'agent-token' || e.key === 'agent-user' || e.key === null) {
+    restoreAuth()
+  }
+}
+
 // ── Lifecycle ──
-// 挂载时:恢复登录态 + 绑滚动监听 + 拉模型列表
+// 挂载时:恢复登录态 + 绑滚动监听 + 拉会话/模型
 onMounted(async () => {
   restoreAuth()
   authReady.value = true
   if (authUser.value) {
     await refreshConversations()
     fetchCredits()
-    fetchCardModels()
-    fetchRoleCards()
   }
 
   const el = messagesContainer.value
   if (el) {
     el.addEventListener('scroll', checkScrollPosition, { passive: true })
   }
+  window.addEventListener('storage', handleStorageAuth)
 
-  // Load available models (selector hidden when list has <2 entries)
-  await loadModels()
+  // chat 模式加载普通模型;role 模式的角色卡模型由 authUser watcher 拉取
+  if (!isRoleMode.value) {
+    await loadModels()
+  }
 })
 
-// 卸载时解绑滚动监听,防止内存泄漏
+// 卸载时解绑监听,防止内存泄漏
 onUnmounted(() => {
   const el = messagesContainer.value
   if (el) {
     el.removeEventListener('scroll', checkScrollPosition)
   }
+  window.removeEventListener('storage', handleStorageAuth)
   if (confirmClearTimer) {
     clearTimeout(confirmClearTimer)
   }
