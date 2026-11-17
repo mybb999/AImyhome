@@ -12,7 +12,7 @@
 - [x] Task 4 新页面与导航
 - [x] Task 5 登录共享 与未登录空态
 - [x] Task 6 本地验证（pytest / build / 真库 / CDP）
-- [ ] Task 7 线上部署与线上一轮回归
+- [x] Task 7 线上部署与线上一轮回归（Agent `bae9b7f` + 博客 `3965a7a`）
 
 ## Task 0：文档与版本（本次）
 
