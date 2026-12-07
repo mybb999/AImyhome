@@ -8,7 +8,7 @@
 
 **Tech Stack:** FastAPI + psycopg + LangChain OpenAI 兼容层 + Nuxt 3 / Vue 3。
 
-**执行状态（2026-12-07）:** Task 1–10 已全部完成；本地 189 测试、真库检查、构建、CDP 通过；等待线上回归。
+**执行状态（2026-12-07）:** Task 1–10 已全部完成；本地 189 测试、真库检查、构建、CDP 通过；线上已部署 Agent `0b94ccc` + 博客 `9ea1a07`，线上 CDP/权限/额度回归通过。
 
 ## Global Constraints
 
