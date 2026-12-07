@@ -496,6 +496,18 @@ const authForm = ref({ username: '', password: '' })
 const authError = ref('')
 const authLoading = ref(false)
 
+// JWT 7 天过期后,前端不能继续「装作登录着」:统一在 401 时清掉本地登录态,
+// 并在登录表单里提示。否则会话列表/历史接口静默返回空,看起来像数据丢了。
+// 返回 true 表示已处理,调用方直接 return。
+function handleAuthExpired(res: Response): boolean {
+  if (res.status !== 401) return false
+  if (authToken.value) {
+    logout()
+    authError.value = '登录已过期,请重新登录'
+  }
+  return true
+}
+
 // ── 改密码状态(用户卡里切换显示) ──
 const showChangePwd = ref(false)
 const pwdForm = ref({ oldPassword: '', newPassword: '' })
@@ -725,6 +737,7 @@ async function refreshConversations() {
   const res = await fetch(`/api/conversations?mode=${conversationMode.value}`, {
     headers: { Authorization: `Bearer ${authToken.value}` },
   })
+  if (handleAuthExpired(res)) return
   if (!res.ok) return
   const data = await res.json()
   conversations.value = data.items || []
@@ -744,6 +757,7 @@ async function newConversation() {
     },
     body: JSON.stringify({ mode: conversationMode.value }),
   })
+  if (handleAuthExpired(res)) return
   if (!res.ok) {
     errorMessage.value = '新建会话失败,请重试'
     return
@@ -762,6 +776,7 @@ async function loadHistory(id: number) {
   const res = await fetch(`/api/conversations/${id}/messages`, {
     headers: { Authorization: `Bearer ${authToken.value}` },
   })
+  if (handleAuthExpired(res)) return
   if (!res.ok) return
   const data = await res.json()
   messages.value = (data.items || []).map((m: { role: 'user' | 'assistant'; content: string }) => ({
@@ -808,6 +823,7 @@ async function compressContext() {
       method: 'POST',
       headers: { Authorization: `Bearer ${authToken.value}` },
     })
+    if (handleAuthExpired(res)) return
     const data = await res.json().catch(() => null)
     if (!res.ok) {
       throw new Error(data?.detail || '压缩失败,请重试')
@@ -832,6 +848,7 @@ async function removeConversation(id: number) {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${authToken.value}` },
   })
+  if (handleAuthExpired(res)) return
   if (!res.ok) return
   conversations.value = conversations.value.filter(c => c.id !== id)
   if (currentConversationId.value === id) {
@@ -878,6 +895,7 @@ async function handleUpload(e: Event) {
       headers: { Authorization: `Bearer ${authToken.value}` },
       body: form,
     })
+    if (handleAuthExpired(res)) return
     const data = await res.json().catch(() => null)
     if (!res.ok) {
       throw new Error(data?.detail || '解析失败,请重试')
@@ -1017,6 +1035,9 @@ async function streamAgent(assistantIndex: number, body: Record<string, unknown>
       body: JSON.stringify(body),
     })
 
+    if (handleAuthExpired(response)) {
+      throw new Error('登录已过期,请重新登录')
+    }
     if (!response.ok) {
       const errData = await response.json().catch(() => ({ statusMessage: 'AI 服务暂时不可用' }))
       throw new Error(errData.statusMessage || `请求失败 (${response.status})`)
@@ -1287,6 +1308,7 @@ async function loadModels() {
     const res = await fetch('/api/agent/models', {
       headers: authToken.value ? { Authorization: `Bearer ${authToken.value}` } : {},
     })
+    if (handleAuthExpired(res)) return
     if (!res.ok) return
     const data = await res.json()
     models.value = data.models || []
@@ -1326,6 +1348,7 @@ async function fetchCardModels() {
     const res = await fetch('/api/agent/card-models', {
       headers: { Authorization: `Bearer ${authToken.value}` },
     })
+    if (handleAuthExpired(res)) { cardModels.value = []; return }
     if (res.ok) {
       const data = await res.json()
       cardModels.value = data.models || []
@@ -1350,6 +1373,7 @@ async function fetchRoleCards() {
     const res = await fetch('/api/agent/role-cards', {
       headers: { Authorization: `Bearer ${authToken.value}` },
     })
+    if (handleAuthExpired(res)) { roleCards.value = []; selectedCardId.value = null; return }
     if (res.ok) {
       const data = await res.json()
       roleCards.value = data.cards || []
