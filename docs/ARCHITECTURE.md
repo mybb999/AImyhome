@@ -73,6 +73,7 @@ AImyhome/
 │
 ├── docs/                      # 项目标准文档
 │   ├── README.md              # 文档索引
+│   ├── PRD-v1.3.0.md          # 需求规格 v1.3.0（全年龄/成人向）
 │   ├── PRD-v1.2.0.md          # 需求规格 v1.2.0（虚拟角色对话）
 │   ├── PRD-v1.1.0.md          # 需求规格 v1.1.0
 │   ├── PRD-v1.0.0.md          # 需求规格 v1.0.0
@@ -97,22 +98,25 @@ Twikoo（浏览器）──→ /api/twikoo ──→ 自建 tkserver（127.0.0.1
         ▲                                                                  │
         └────────────────────── SSE 流式响应 ──────────────────────────────┘
 
-会话记录:conversations.mode = chat | role
-  - 聊天工具只读 chat,虚拟角色对话只读 role
-  - /api/conversations?mode=... 过滤;新建时传 mode
-  - /api/agent 校验模型类型与会话 mode 一致
+会话记录:conversations.mode = chat | role;conversations.audience = general | adult
+  - 聊天工具只读 chat;虚拟角色对话按角色模块读 role + audience
+  - /api/conversations?mode=...&audience=... 过滤;新建时传 mode + audience
+  - /api/agent 校验模型类型与会话 mode/audience 一致
 ```
 
-## 虚拟角色对话（v1.2.0）
+## 虚拟角色对话（v1.3.0）
 
 - 页面:`pages/virtual-role.vue`,顶部导航「虚拟角色对话」
-- `ChatPanel` 通过 `mode` 复用同一套聊天壳:
+- `ChatPanel` 通过 `mode` + `audience` 复用同一套聊天壳:
   - `chat`:普通模型,无角色卡入口
-  - `role`:角色卡模型、角色卡选择/管理、重新生成/版本切换
+  - `role + general`:GLM-5.3 Flash / 豆包 / DeepSeek(仅 lucas),
+    角色卡回复风格生效,非 lucas 每天 50 条
+  - `role + adult`:DZMM 模型,仅 lucas;角色卡回复风格不生效
+- 角色卡按 `role_cards.audience` 隔离;现有「艾琳」归入 adult
+- 会话按 `(mode, audience)` 隔离,各自有主会话;
+  现有 24、26 归入 adult,全年龄主会话首次进入自动创建
 - 登录态复用 `useAgentAuth` 的 `localStorage`(`agent-token` / `agent-user`),
   两个模块账号互通
-- 会话按 `conversations.mode` 隔离,每个 mode 各自有主会话;
-  旧会话默认 `chat`,继续留在聊天工具
 
 ## 渲染策略
 

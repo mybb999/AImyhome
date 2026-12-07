@@ -153,10 +153,27 @@
           <p class="hidden lg:block mt-1 text-body-md text-on-surface-variant">
             {{ isRoleMode ? '角色卡 · 情景对话' : 'AI 驱动 · 智能助手' }}
           </p>
+          <div v-if="isRoleMode && authUser?.username === 'lucas'"
+            class="mt-1.5 inline-flex rounded-lg border border-brand-border p-0.5">
+            <button
+              class="px-3 py-1 rounded-md text-label-sm transition-colors"
+              :class="effectiveAudience === 'general'
+                ? 'bg-brand-accent/15 text-brand-accent font-medium'
+                : 'text-on-surface-variant hover:text-on-surface'"
+              @click="emit('update:audience', 'general')"
+            >全年龄</button>
+            <button
+              class="px-3 py-1 rounded-md text-label-sm transition-colors"
+              :class="effectiveAudience === 'adult'
+                ? 'bg-brand-accent/15 text-brand-accent font-medium'
+                : 'text-on-surface-variant hover:text-on-surface'"
+              @click="emit('update:audience', 'adult')"
+            >成人向</button>
+          </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <!-- Model selector:聊天工具=普通模型;虚拟角色=角色卡 + 角色卡模型 -->
-          <div v-if="isRoleMode ? cardModels.length > 0 : models.length > 1" class="relative">
+          <div v-if="isRoleMode ? (isAdultRole ? cardModels.length > 0 : roleModels.length > 0) : models.length > 1" class="relative">
             <button
               class="chip cursor-pointer hover:bg-surface-high/50 transition-colors whitespace-nowrap"
               :disabled="isStreaming"
@@ -165,7 +182,7 @@
             >
               <span class="status-dot" />
               <span>{{ currentModelName }}</span>
-              <span v-if="isRoleMode && selectedModel.startsWith('dzmm:') && currentCardName"
+              <span v-if="isRoleMode && isRoleCardModel(selectedModel) && currentCardName"
                 class="text-label-sm text-on-surface-variant/60">· {{ currentCardName }}</span>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="6 9 12 15 18 9" />
@@ -213,7 +230,7 @@
                 </div>
                 <div class="border-t border-brand-border my-1" />
 
-                <div class="max-h-80 overflow-y-auto space-y-0.5">
+                <div v-if="isAdultRole" class="max-h-80 overflow-y-auto space-y-0.5">
                   <button
                     v-for="m in cardModels"
                     :key="m.id"
@@ -245,6 +262,21 @@
                     <div v-if="priceText(m) || latencyText(m)" class="text-label-sm text-on-surface-variant/50">
                       {{ priceText(m) }}<template v-if="priceText(m) && latencyText(m)"> · </template>{{ latencyText(m) }}
                     </div>
+                  </button>
+                </div>
+                <div v-else class="max-h-80 overflow-y-auto space-y-0.5">
+                  <button
+                    v-for="m in roleModels"
+                    :key="m.id"
+                    class="w-full text-left px-3 py-2 rounded-lg transition-colors"
+                    :class="selectedModel === m.id
+                      ? 'text-brand-accent bg-brand-accent/10'
+                      : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-high/50'"
+                    :disabled="m.available === false"
+                    @click="m.available !== false && selectModel(m.id)"
+                  >
+                    <div class="text-body-sm font-medium">{{ m.name }}</div>
+                    <div v-if="m.description" class="text-label-sm text-on-surface-variant/70">{{ m.description }}</div>
                   </button>
                 </div>
               </template>
@@ -426,6 +458,23 @@
           <textarea v-model="cardForm.system_prompt" rows="2" placeholder="保持人设，避免出戏"
             class="w-full resize-none rounded-lg px-3 py-2 text-body-md bg-brand-bg border border-brand-border text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-brand-accent/50" />
         </div>
+        <template v-if="!isAdultRole">
+          <div>
+            <label class="block text-label-sm text-on-surface-variant mb-1">回复风格</label>
+            <select v-model="cardForm.reply_style"
+              class="w-full rounded-lg px-3 py-2 text-body-md bg-brand-bg border border-brand-border text-on-surface focus:outline-none focus:border-brand-accent/50">
+              <option value="concise">简洁 · 1–3 句</option>
+              <option value="immersive">沉浸 · 酒馆式叙事</option>
+              <option value="custom">自定义</option>
+            </select>
+          </div>
+          <div v-if="cardForm.reply_style === 'custom'">
+            <label class="block text-label-sm text-on-surface-variant mb-1">自定义风格（最多 500 字）</label>
+            <textarea v-model="cardForm.style_prompt" rows="2" maxlength="500"
+              placeholder="例如：每段不超过 80 字，多写心理活动"
+              class="w-full resize-none rounded-lg px-3 py-2 text-body-md bg-brand-bg border border-brand-border text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-brand-accent/50" />
+          </div>
+        </template>
       </div>
       <p v-if="cardError" class="mt-2 text-label-sm text-red-400">{{ cardError }}</p>
       <div class="mt-4 flex items-center justify-between gap-2">
@@ -485,9 +534,19 @@ import { generateMessageId } from '~/types/chat'
 // truthy 的 Ref 对象,v-if 恒真 —— 实测踩过);解构后 user/token 在模板里直接用
 const { user: authUser, token: authToken, login, register, logout, restore: restoreAuth, changePassword } = useAgentAuth()
 // 同一套聊天框两种模式:chat = 聊天工具(普通模型);role = 虚拟角色对话(角色卡)
-const props = withDefaults(defineProps<{ mode?: 'chat' | 'role' }>(), { mode: 'chat' })
+const props = withDefaults(defineProps<{
+  mode?: 'chat' | 'role'
+  audience?: 'general' | 'adult'
+}>(), { mode: 'chat', audience: 'general' })
+const emit = defineEmits<{ (e: 'update:audience', v: 'general' | 'adult'): void }>()
 const isRoleMode = computed(() => props.mode === 'role')
+// 非 lucas 即使父组件传了 adult,也强制回全年龄(前端体验;后端还有 403)
+const effectiveAudience = computed<'general' | 'adult'>(() =>
+  isRoleMode.value && authUser.value?.username === 'lucas' ? props.audience : 'general')
+const isAdultRole = computed(() => isRoleMode.value && effectiveAudience.value === 'adult')
 const conversationMode = computed(() => (isRoleMode.value ? 'role' : 'chat'))
+const conversationAudience = computed(() =>
+  isRoleMode.value ? effectiveAudience.value : 'general')
 // 登录态是否已从 localStorage 恢复(onMounted 里置 true):
 // 首屏 JS 未就绪前侧栏不渲染,避免闪出「登录表单」(SSR 时本地没 token 的默认形态)
 const authReady = ref(false)
@@ -526,13 +585,13 @@ interface CreditsInfo {
 const credits = ref<{ doubao?: CreditsInfo; zhipu?: { ok: boolean; free: boolean } } | null>(null)
 // 按当前选中的模型显示对应额度(未选中时按服务端默认 doubao 处理)
 const creditMain = computed(() => {
-  if (selectedModel.value.startsWith('dzmm:')) return '—' // 角色卡模型额度未接入
+  if (isRoleCardModel(selectedModel.value)) return '—' // 角色卡模型额度未接入
   if (selectedModel.value === 'glm') return '免费'
   const d = credits.value?.doubao
   return d?.ok && d.points != null ? String(d.points) : '—'
 })
 const creditSub = computed(() => {
-  if (selectedModel.value === 'glm' || selectedModel.value.startsWith('dzmm:')) return ''
+  if (selectedModel.value === 'glm' || isRoleCardModel(selectedModel.value)) return ''
   const d = credits.value?.doubao
   return d?.ok && d.balance_cny != null ? `≈ ¥${d.balance_cny.toFixed(2)}` : ''
 })
@@ -541,6 +600,7 @@ const creditSub = computed(() => {
 watch(authUser, async (u) => {
   if (!isRoleMode.value) {
     cardModels.value = []
+    roleModels.value = []
     roleCards.value = []
     selectedCardId.value = null
     if (u) {
@@ -555,11 +615,13 @@ watch(authUser, async (u) => {
     return
   }
   if (u) {
-    await fetchCardModels()
+    if (isAdultRole.value) await fetchCardModels()
+    else await fetchRoleModels()
     await fetchRoleCards()
     await refreshConversations()
   } else {
     cardModels.value = []
+    roleModels.value = []
     roleCards.value = []
     selectedCardId.value = null
     selectedModel.value = ''
@@ -612,6 +674,15 @@ interface CardModel {
 }
 const cardModels = ref<CardModel[]>([])
 
+// 全年龄通用角色模型(GLM-5.3 / 豆包 / DeepSeek):id 用 rp: 前缀
+interface RoleModel {
+  id: string
+  name: string
+  description?: string
+  available?: boolean
+}
+const roleModels = ref<RoleModel[]>([])
+
 // 角色卡(多张,可选可新建):字段和 Card-Chat API 的 card 对象一致
 interface RoleCard {
   id: number
@@ -621,6 +692,9 @@ interface RoleCard {
   scenario: string
   first_message: string
   system_prompt: string
+  audience: 'general' | 'adult'
+  reply_style: 'concise' | 'immersive' | 'custom'
+  style_prompt: string
 }
 const roleCards = ref<RoleCard[]>([])
 const selectedCardId = ref<number | null>(null)
@@ -634,6 +708,9 @@ const cardError = ref('')
 const emptyCardForm = () => ({
   name: '', description: '', personality: '',
   scenario: '', first_message: '', system_prompt: '',
+  audience: effectiveAudience.value,
+  reply_style: (isAdultRole.value ? 'immersive' : 'concise') as 'concise' | 'immersive' | 'custom',
+  style_prompt: '',
 })
 const cardForm = ref(emptyCardForm())
 // 当前选中的卡名(显示在模型按钮上,让用户知道用的是哪张卡)
@@ -645,13 +722,21 @@ const deletingCardName = computed(() =>
   roleCards.value.find(c => c.id === editingCardId.value)?.name || cardForm.value.name.trim() || '这张角色卡'
 )
 
+// 角色卡模型统一判断:成人向 dzmm: / 全年龄 rp:
+function isRoleCardModel(id: string) {
+  return id.startsWith('dzmm:') || id.startsWith('rp:')
+}
+
 // 当前选中模型的中文名,显示在顶栏切换按钮上
 const currentModelName = computed(() => {
   if (selectedModel.value.startsWith('dzmm:')) {
     const id = selectedModel.value.slice(5)
     return cardModels.value.find(m => m.id === id)?.name || '角色卡模型'
   }
-  if (isRoleMode.value) return '选择角色卡'
+  if (isRoleMode.value) {
+    return roleModels.value.find(m => m.id === selectedModel.value)?.name
+      || (selectedModel.value ? '角色模型' : '选择角色卡')
+  }
   return models.value.find(m => m.id === selectedModel.value)?.name || 'AI 助手'
 })
 
@@ -734,9 +819,10 @@ function handleLogout() {
 // 拉会话列表(服务端已排好:主会话置顶,分支按活跃倒序);
 // 还没选中任何会话时,自动进主会话 —— 刷新/登录进来就落在主会话上(豆包式)
 async function refreshConversations() {
-  const res = await fetch(`/api/conversations?mode=${conversationMode.value}`, {
-    headers: { Authorization: `Bearer ${authToken.value}` },
-  })
+  const res = await fetch(
+    `/api/conversations?mode=${conversationMode.value}&audience=${conversationAudience.value}`,
+    { headers: { Authorization: `Bearer ${authToken.value}` } },
+  )
   if (handleAuthExpired(res)) return
   if (!res.ok) return
   const data = await res.json()
@@ -755,7 +841,10 @@ async function newConversation() {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${authToken.value}`,
     },
-    body: JSON.stringify({ mode: conversationMode.value }),
+    body: JSON.stringify({
+      mode: conversationMode.value,
+      audience: conversationAudience.value,
+    }),
   })
   if (handleAuthExpired(res)) return
   if (!res.ok) {
@@ -922,7 +1011,7 @@ async function send() {
   // 角色卡开场白:新会话的第一条消息前,把卡的开场白作为第一条 assistant
   // 气泡放进对话框(和 DZMM 自己的对话框一致 —— 不然一上来只有问答,
   // 角色设定很突兀)。后端写记忆时同样会存开场白,刷新后还在
-  if (selectedModel.value.startsWith('dzmm:') && selectedCardId.value != null && messages.value.length === 0) {
+  if (isRoleCardModel(selectedModel.value) && selectedCardId.value != null && messages.value.length === 0) {
     const card = roleCards.value.find(c => c.id === selectedCardId.value)
     if (card?.first_message) {
       messages.value.push({
@@ -968,7 +1057,7 @@ async function send() {
     .filter(m => m.content !== '')
     .map(m => ({ role: m.role, content: m.content }))
   // 角色卡模型要带上用户选的角色卡 id(后端校验归属;普通模型不需要)
-  const cardId = selectedModel.value.startsWith('dzmm:')
+  const cardId = isRoleCardModel(selectedModel.value)
     ? (selectedCardId.value ?? undefined)
     : undefined
   const body = loggedIn
@@ -990,9 +1079,9 @@ async function send() {
     if (loggedIn) {
       refreshConversations()
     }
-    // 角色卡模型:刷新列表拿最新实测响应时间 + 拉最新版本列表
-    if (selectedModel.value.startsWith('dzmm:')) {
-      fetchCardModels()
+    // 角色卡模型:成人向刷新实测响应时间;两边都拉最新版本列表
+    if (isRoleCardModel(selectedModel.value)) {
+      if (isAdultRole.value) fetchCardModels()
       fetchVersions()
     }
   } catch {
@@ -1122,8 +1211,8 @@ async function streamAgent(assistantIndex: number, body: Record<string, unknown>
       messages.value.splice(assistantIndex, 1)
     }
     errorMessage.value = err.message || '生成失败，请重试'
-    // 角色卡模型失败:刷新可用性标记(后端会把 429/5xx 记进模型状态)
-    if (selectedModel.value.startsWith('dzmm:')) fetchCardModels()
+    // 成人向角色卡模型失败:刷新可用性标记(后端会把 429/5xx 记进模型状态)
+    if (isAdultRole.value) fetchCardModels()
   } finally {
     flushTokens()
     // 流结束:切回 Markdown 渲染(final 一次 hljs 高亮,而不是每个 token 一次)
@@ -1157,7 +1246,7 @@ async function regenerate() {
   await nextTick()
   scrollToBottom()
 
-  const cardId = selectedModel.value.startsWith('dzmm:')
+  const cardId = isRoleCardModel(selectedModel.value)
     ? (selectedCardId.value ?? undefined)
     : undefined
   const body = {
@@ -1182,7 +1271,7 @@ async function regenerate() {
 
 // 是否给这条消息显示重新生成按钮:仅角色卡模型 + 登录 + 最后一条 AI 回答
 function canRegenerateMsg(msg: ChatMessage): boolean {
-  if (!isRoleMode.value || !selectedModel.value.startsWith('dzmm:')) return false
+  if (!isRoleMode.value || !isRoleCardModel(selectedModel.value)) return false
   if (!authUser.value || currentConversationId.value == null) return false
   if (messages.value[messages.value.length - 1] !== msg) return false
   return msg.role === 'assistant' && !msg.streaming
@@ -1294,7 +1383,10 @@ async function clearChat() {
 function selectModel(id: string) {
   selectedModel.value = id
   showModelMenu.value = false
-  localStorage.setItem(isRoleMode.value ? 'agent-model-role' : 'agent-model-chat', id)
+  const key = isRoleMode.value
+    ? `agent-model-role-${effectiveAudience.value}`
+    : 'agent-model-chat'
+  localStorage.setItem(key, id)
 }
 
 // 普通模型列表:只有聊天工具需要。带上登录态 —— 收费模型(DeepSeek)
@@ -1315,7 +1407,7 @@ async function loadModels() {
     // 新 key 按模块隔离;旧 agent-model 只兼容普通模型
     const savedChat = localStorage.getItem('agent-model-chat')
     const legacy = localStorage.getItem('agent-model')
-    const saved = savedChat ?? (legacy && !legacy.startsWith('dzmm:') ? legacy : null)
+    const saved = savedChat ?? (legacy && !isRoleCardModel(legacy) ? legacy : null)
     selectedModel.value = models.value.some(m => m.id === saved)
       ? saved!
       : (models.value[0]?.id || '')
@@ -1324,28 +1416,35 @@ async function loadModels() {
   }
 }
 
-// 角色卡模型:只有 role 模式 + lucas 会拿到;未登录/无权限 → 空列表
+// 角色卡模型:成人向 DZMM(lucas)/ 全年龄 GLM/豆包/DeepSeek
 function restoreRoleModel() {
   if (!isRoleMode.value) return
-  const savedRole = localStorage.getItem('agent-model-role')
-  const legacy = localStorage.getItem('agent-model')
-  const saved = savedRole ?? (legacy?.startsWith('dzmm:') ? legacy : null)
-  const available = cardModels.value.filter(m => m.available !== false)
-  if (saved && available.some(m => `dzmm:${m.id}` === saved)) {
-    selectedModel.value = saved
-  } else {
-    selectedModel.value = available[0] ? `dzmm:${available[0].id}` : ''
+  const key = `agent-model-role-${effectiveAudience.value}`
+  const savedRole = localStorage.getItem(key)
+  if (isAdultRole.value) {
+    const legacy = localStorage.getItem('agent-model-role')
+      ?? localStorage.getItem('agent-model')
+    const saved = savedRole ?? (legacy?.startsWith('dzmm:') ? legacy : null)
+    const available = cardModels.value.filter(m => m.available !== false)
+    selectedModel.value = saved && available.some(m => `dzmm:${m.id}` === saved)
+      ? saved
+      : (available[0] ? `dzmm:${available[0].id}` : '')
+    return
   }
+  const available = roleModels.value.filter(m => m.available !== false)
+  selectedModel.value = savedRole && available.some(m => m.id === savedRole)
+    ? savedRole
+    : (available[0]?.id || '')
 }
 
 async function fetchCardModels() {
-  if (!isRoleMode.value || !authToken.value) {
+  if (!isAdultRole.value || !authToken.value) {
     cardModels.value = []
     restoreRoleModel()
     return
   }
   try {
-    const res = await fetch('/api/agent/card-models', {
+    const res = await fetch('/api/agent/role-models?audience=adult', {
       headers: { Authorization: `Bearer ${authToken.value}` },
     })
     if (handleAuthExpired(res)) { cardModels.value = []; return }
@@ -1362,7 +1461,30 @@ async function fetchCardModels() {
   }
 }
 
-// 角色卡列表(只有 role 模式 + lucas 拉得到)
+async function fetchRoleModels() {
+  if (!isRoleMode.value || isAdultRole.value || !authToken.value) {
+    roleModels.value = []
+    restoreRoleModel()
+    return
+  }
+  try {
+    const res = await fetch('/api/agent/role-models?audience=general', {
+      headers: { Authorization: `Bearer ${authToken.value}` },
+    })
+    if (handleAuthExpired(res)) { roleModels.value = []; return }
+    if (res.ok) {
+      const data = await res.json()
+      roleModels.value = data.models || []
+      restoreRoleModel()
+    } else if (!roleModels.value.length) {
+      restoreRoleModel()
+    }
+  } catch {
+    if (!roleModels.value.length) restoreRoleModel()
+  }
+}
+
+// 角色卡列表(全年龄任何登录用户;成人向仅 lucas)
 async function fetchRoleCards() {
   if (!isRoleMode.value || !authToken.value) {
     roleCards.value = []
@@ -1370,14 +1492,16 @@ async function fetchRoleCards() {
     return
   }
   try {
-    const res = await fetch('/api/agent/role-cards', {
+    const res = await fetch(`/api/agent/role-cards?audience=${effectiveAudience.value}`, {
       headers: { Authorization: `Bearer ${authToken.value}` },
     })
     if (handleAuthExpired(res)) { roleCards.value = []; selectedCardId.value = null; return }
     if (res.ok) {
       const data = await res.json()
       roleCards.value = data.cards || []
-      const saved = Number(localStorage.getItem('agent-card') || 0)
+      const key = `agent-card-${effectiveAudience.value}`
+      const legacy = isAdultRole.value ? localStorage.getItem('agent-card') : null
+      const saved = Number(localStorage.getItem(key) || legacy || 0)
       selectedCardId.value = roleCards.value.some(c => c.id === saved)
         ? saved
         : (roleCards.value[0]?.id ?? null)
@@ -1393,7 +1517,7 @@ async function fetchRoleCards() {
 
 function selectCard(id: number) {
   selectedCardId.value = id
-  localStorage.setItem('agent-card', String(id))
+  localStorage.setItem(`agent-card-${effectiveAudience.value}`, String(id))
 }
 
 // 模型说明:接口只返回价格/上下文,响应时间靠真实对话实测(首字/总耗时)
@@ -1432,6 +1556,9 @@ function openCard(c: RoleCard) {
     scenario: c.scenario,
     first_message: c.first_message,
     system_prompt: c.system_prompt,
+    audience: c.audience ?? effectiveAudience.value,
+    reply_style: c.reply_style ?? (isAdultRole.value ? 'immersive' : 'concise'),
+    style_prompt: c.style_prompt ?? '',
   }
   cardError.value = ''
   showDeleteConfirm.value = false
@@ -1460,7 +1587,7 @@ async function saveCard() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${authToken.value}`,
         },
-        body: JSON.stringify(cardForm.value),
+        body: JSON.stringify({ ...cardForm.value, audience: effectiveAudience.value }),
       },
     )
     const data = await res.json().catch(() => null)
@@ -1513,7 +1640,7 @@ async function deleteCard() {
       if (next != null) selectCard(next)
       else {
         selectedCardId.value = null
-        localStorage.removeItem('agent-card')
+        localStorage.removeItem(`agent-card-${effectiveAudience.value}`)
       }
     }
     showDeleteConfirm.value = false

@@ -5,10 +5,13 @@
 export default defineEventHandler(async (event) => {
   const agentBase = (process.env.AGENT_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
   const auth = getHeader(event, 'authorization')
-  const mode = getQuery(event).mode
-  const query = typeof mode === 'string' && mode
-    ? `?mode=${encodeURIComponent(mode)}`
-    : ''
+  const q = getQuery(event)
+  const mode = typeof q.mode === 'string' && q.mode ? q.mode : ''
+  const audience = typeof q.audience === 'string' && q.audience ? q.audience : ''
+  const params = new URLSearchParams()
+  if (mode) params.set('mode', mode)
+  if (audience) params.set('audience', audience)
+  const query = params.toString() ? `?${params.toString()}` : ''
 
   let res: Response
   try {
