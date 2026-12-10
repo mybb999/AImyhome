@@ -428,52 +428,82 @@
       <h3 class="text-headline-md text-on-surface">{{ editingCardId ? '角色卡详情 / 编辑' : '新建角色卡' }}</h3>
       <p class="mt-1 text-label-sm text-on-surface-variant/60">这些设定会随每次对话发给角色卡模型</p>
       <div class="mt-4 space-y-3">
-        <div>
-          <label class="block text-label-sm text-on-surface-variant mb-1">角色名 *</label>
-          <input v-model="cardForm.name" maxlength="40" placeholder="例如:艾琳"
-            class="w-full rounded-lg px-3 py-2 text-body-md bg-brand-bg border border-brand-border text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-brand-accent/50" />
-        </div>
-        <div>
-          <label class="block text-label-sm text-on-surface-variant mb-1">背景描述 *</label>
-          <textarea v-model="cardForm.description" rows="2" placeholder="她是谁、和用户是什么关系"
-            class="w-full resize-none rounded-lg px-3 py-2 text-body-md bg-brand-bg border border-brand-border text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-brand-accent/50" />
-        </div>
-        <div>
-          <label class="block text-label-sm text-on-surface-variant mb-1">性格</label>
-          <textarea v-model="cardForm.personality" rows="2" placeholder="外冷内热、嘴上不饶人但很会照顾人"
-            class="w-full resize-none rounded-lg px-3 py-2 text-body-md bg-brand-bg border border-brand-border text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-brand-accent/50" />
-        </div>
-        <div>
-          <label class="block text-label-sm text-on-surface-variant mb-1">场景</label>
-          <textarea v-model="cardForm.scenario" rows="2" placeholder="深夜公寓，她刚从图书馆回来"
-            class="w-full resize-none rounded-lg px-3 py-2 text-body-md bg-brand-bg border border-brand-border text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-brand-accent/50" />
-        </div>
-        <div>
-          <label class="block text-label-sm text-on-surface-variant mb-1">开场白 *</label>
-          <textarea v-model="cardForm.first_message" rows="2" placeholder="怎么这时候还没睡？"
-            class="w-full resize-none rounded-lg px-3 py-2 text-body-md bg-brand-bg border border-brand-border text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-brand-accent/50" />
-        </div>
-        <div>
-          <label class="block text-label-sm text-on-surface-variant mb-1">系统提示(可选)</label>
-          <textarea v-model="cardForm.system_prompt" rows="2" placeholder="保持人设，避免出戏"
-            class="w-full resize-none rounded-lg px-3 py-2 text-body-md bg-brand-bg border border-brand-border text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-brand-accent/50" />
-        </div>
-        <template v-if="!isAdultRole">
-          <div>
-            <label class="block text-label-sm text-on-surface-variant mb-1">回复风格</label>
-            <select v-model="cardForm.reply_style"
-              class="w-full rounded-lg px-3 py-2 text-body-md bg-brand-bg border border-brand-border text-on-surface focus:outline-none focus:border-brand-accent/50">
-              <option value="concise">简洁 · 1–3 句</option>
-              <option value="immersive">沉浸 · 酒馆式叙事</option>
-              <option value="custom">自定义</option>
-            </select>
-          </div>
-          <div v-if="cardForm.reply_style === 'custom'">
-            <label class="block text-label-sm text-on-surface-variant mb-1">自定义风格（最多 500 字）</label>
-            <textarea v-model="cardForm.style_prompt" rows="2" maxlength="500"
-              placeholder="例如：每段不超过 80 字，多写心理活动"
-              class="w-full resize-none rounded-lg px-3 py-2 text-body-md bg-brand-bg border border-brand-border text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-brand-accent/50" />
-          </div>
+        <RoleCardField v-model="cardForm.name" label="角色名" required :maxlength="40"
+          placeholder="例如：艾琳"
+          help="角色的名字，会出现在提示词和开场白里。" />
+        <RoleCardField v-model="cardForm.identity" label="身份 / 定位" :presets="IDENTITY_PRESETS"
+          :maxlength="200" placeholder="例如：御姐、学生、邻居"
+          help="角色的社会身份或类型；可点选预设，也可以直接手填。" />
+        <RoleCardField v-model="cardForm.description" label="背景故事" required :rows="3" :maxlength="4000"
+          placeholder="例如：小时候和你住同一条街，后来搬家失联，最近转学回来"
+          help="角色经历过什么、和用户有什么过往。写得越具体，人物越稳。" />
+        <RoleCardField v-model="cardForm.personality" label="性格" :presets="PERSONALITY_PRESETS"
+          :rows="2" :maxlength="4000" placeholder="例如：外冷内热，嘴硬心软"
+          help="角色面对事情时的反应方式；可点选预设，也可以手填。" />
+        <RoleCardField v-model="cardForm.scenario" label="场景" :presets="SCENE_PRESETS"
+          :rows="2" :maxlength="4000" placeholder="例如：放学后的天文社活动室，窗外在下雨"
+          help="当前对话发生的时间、地点和氛围。" />
+        <RoleCardField v-model="cardForm.first_message" label="开场白" required :rows="2" :maxlength="4000"
+          placeholder="例如：你来了？我还以为你不会来。"
+          help="新会话的第一条 AI 消息；下面是可选的备选开场白。" />
+
+        <button type="button"
+          class="w-full py-2 rounded-lg border border-brand-border text-label-sm
+                 text-on-surface-variant hover:text-brand-accent hover:border-brand-accent/40 transition-colors"
+          @click="showAdvancedCardFields = !showAdvancedCardFields">
+          {{ showAdvancedCardFields ? '收起高级设定' : '展开高级设定（可选）' }}
+        </button>
+
+        <template v-if="showAdvancedCardFields">
+          <p class="text-label-sm text-on-surface-variant/60">不填也能用，填得越具体角色越稳。</p>
+          <RoleCardField v-model="cardForm.appearance" label="外貌 / 形象" :rows="2" :maxlength="3000"
+            placeholder="例如：长发，金丝边眼镜，常穿深色衬衫"
+            help="发色、穿着、体态、标志物等外观细节。" />
+          <RoleCardField v-model="cardForm.world_setting" label="世界观" :rows="2" :maxlength="3000"
+            placeholder="例如：现代都市，存在隐藏的魔法组织"
+            help="角色所在世界的时代、地点、规则、势力。" />
+          <RoleCardField v-model="cardForm.keywords" label="关键词" :maxlength="1000"
+            placeholder="例如：天文、摄影、口是心非、怕黑"
+            help="其他想强调的关键词，用逗号或顿号分隔；会拼进提示词。" />
+          <RoleCardField v-model="cardForm.relationship" label="与用户的关系" :presets="RELATIONSHIP_PRESETS"
+            :maxlength="1000" placeholder="例如：青梅竹马，最近刚重逢"
+            help="角色怎么看待用户、两人是什么关系。" />
+          <RoleCardField v-model="cardForm.user_persona" label="用户设定" :rows="2" :maxlength="1500"
+            placeholder="例如：你是她的同桌，也是天文社成员"
+            help="用户在这个世界里是谁；能帮角色保持称呼和关系一致。" />
+          <RoleCardField v-model="cardForm.speech_style" label="说话风格 / 口癖" :presets="SPEECH_PRESETS"
+            :maxlength="1000" placeholder="例如：御姐但语气偏可爱，偶尔叫他「笨蛋」"
+            help="不填则跟随身份/性格；填了会覆盖默认语气。" />
+          <RoleCardField v-model="cardForm.example_dialogue" label="示例对话" :rows="3" :maxlength="3000"
+            placeholder="用户：你回来了？&#10;角色：……嗯，顺路。"
+            help="用 2–3 轮对话锁定语气、称呼和反应方式。" />
+          <RoleCardField v-model="cardForm.boundaries" label="边界 / 禁止" :rows="2" :maxlength="1000"
+            placeholder="例如：不要替用户做决定；不要主动告白"
+            help="角色绝对不能做的事，防止出戏或越界。" />
+          <RoleCardField v-model="cardForm.alternate_greetings" label="备选开场白" :rows="3" :maxlength="3000"
+            placeholder="每行一条，例如：&#10;你来了？&#10;外面下雨了，先进来吧。"
+            help="新会话从主开场白和备选里随机选一条；最多 5 条。" />
+          <RoleCardField v-model="cardForm.system_prompt" label="系统提示" :rows="2" :maxlength="4000"
+            placeholder="例如：称呼用户为「大熊」；每轮结尾留一个悬念"
+            help="其他补充指令，优先级较高；结构化字段放不下的要求可以写这里。" />
+
+          <template v-if="!isAdultRole">
+            <div>
+              <label class="block text-label-sm text-on-surface-variant mb-1">回复风格</label>
+              <select v-model="cardForm.reply_style"
+                class="w-full rounded-lg px-3 py-2 text-body-md bg-brand-bg border border-brand-border text-on-surface focus:outline-none focus:border-brand-accent/50">
+                <option value="concise">简洁 · 1–3 句</option>
+                <option value="immersive">沉浸 · 酒馆式叙事</option>
+                <option value="custom">自定义</option>
+              </select>
+            </div>
+            <div v-if="cardForm.reply_style === 'custom'">
+              <label class="block text-label-sm text-on-surface-variant mb-1">自定义回复格式（最多 500 字）</label>
+              <textarea v-model="cardForm.style_prompt" rows="2" maxlength="500"
+                placeholder="例如：每段不超过 80 字，多写心理活动"
+                class="w-full resize-none rounded-lg px-3 py-2 text-body-md bg-brand-bg border border-brand-border text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-brand-accent/50" />
+            </div>
+          </template>
         </template>
       </div>
       <p v-if="cardError" class="mt-2 text-label-sm text-red-400">{{ cardError }}</p>
@@ -692,6 +722,16 @@ interface RoleCard {
   scenario: string
   first_message: string
   system_prompt: string
+  identity: string
+  appearance: string
+  world_setting: string
+  keywords: string
+  relationship: string
+  user_persona: string
+  speech_style: string
+  example_dialogue: string
+  boundaries: string
+  alternate_greetings: string
   audience: 'general' | 'adult'
   reply_style: 'concise' | 'immersive' | 'custom'
   style_prompt: string
@@ -705,9 +745,21 @@ const showDeleteConfirm = ref(false)
 const deleteError = ref('')
 const cardSaving = ref(false)
 const cardError = ref('')
+const showAdvancedCardFields = ref(false)
+
+// 预设只插入文本,不替代手填
+const IDENTITY_PRESETS = ['御姐', '萝莉', '学生', '教师', '护士', '上司', '邻居', '青梅竹马', '姐姐', '妹妹', '人妻', '侦探', '偶像']
+const PERSONALITY_PRESETS = ['高冷', '傲娇', '温柔', '腹黑', '病娇', '三无', '元气', '毒舌', '天然呆', '认真', '慵懒', '占有欲']
+const SCENE_PRESETS = ['校园', '职场', '奇幻', '科幻', '古风', '现代都市', '末日']
+const RELATIONSHIP_PRESETS = ['恋人', '暧昧', '朋友', '青梅竹马', '师生', '主仆', '同事', '陌生人']
+const SPEECH_PRESETS = ['冷淡', '可爱', '慵懒', '毒舌', '敬语', '软萌', '成熟']
+
 const emptyCardForm = () => ({
   name: '', description: '', personality: '',
   scenario: '', first_message: '', system_prompt: '',
+  identity: '', appearance: '', world_setting: '', keywords: '',
+  relationship: '', user_persona: '', speech_style: '',
+  example_dialogue: '', boundaries: '', alternate_greetings: '',
   audience: effectiveAudience.value,
   reply_style: (isAdultRole.value ? 'immersive' : 'concise') as 'concise' | 'immersive' | 'custom',
   style_prompt: '',
@@ -1008,16 +1060,16 @@ async function send() {
 
   errorMessage.value = ''
 
-  // 角色卡开场白:新会话的第一条消息前,把卡的开场白作为第一条 assistant
-  // 气泡放进对话框(和 DZMM 自己的对话框一致 —— 不然一上来只有问答,
-  // 角色设定很突兀)。后端写记忆时同样会存开场白,刷新后还在
+  // 角色卡开场白:新会话从主开场白 + 备选里随机选一条,显示并写入历史
+  let openingMessage: string | undefined
   if (isRoleCardModel(selectedModel.value) && selectedCardId.value != null && messages.value.length === 0) {
     const card = roleCards.value.find(c => c.id === selectedCardId.value)
-    if (card?.first_message) {
+    if (card) openingMessage = pickOpening(card)
+    if (openingMessage) {
       messages.value.push({
         id: generateMessageId(),
         role: 'assistant',
-        content: card.first_message,
+        content: openingMessage,
         timestamp: Date.now(),
       })
     }
@@ -1066,11 +1118,13 @@ async function send() {
         model: selectedModel.value || undefined,
         session_id: String(currentConversationId.value),
         ...(cardId ? { card_id: cardId } : {}),
+        ...(openingMessage ? { opening_message: openingMessage } : {}),
       }
     : {
         messages: requestMessages,
         model: selectedModel.value || undefined,
         ...(cardId ? { card_id: cardId } : {}),
+        ...(openingMessage ? { opening_message: openingMessage } : {}),
       }
 
   try {
@@ -1520,6 +1574,14 @@ function selectCard(id: number) {
   localStorage.setItem(`agent-card-${effectiveAudience.value}`, String(id))
 }
 
+// 新会话开场白:主开场白 + 备选(每行一条)随机选一条
+function pickOpening(card: RoleCard): string {
+  const lines = [card.first_message, ...(card.alternate_greetings || '').split('\n')]
+    .map(s => s.trim())
+    .filter(Boolean)
+  return lines.length ? lines[Math.floor(Math.random() * lines.length)]! : ''
+}
+
 // 模型说明:接口只返回价格/上下文,响应时间靠真实对话实测(首字/总耗时)
 function priceText(m: CardModel) {
   const p = m.pricing
@@ -1542,6 +1604,7 @@ function openNewCard() {
   cardError.value = ''
   showDeleteConfirm.value = false
   deleteError.value = ''
+  showAdvancedCardFields.value = false
   showCardForm.value = true
 }
 
@@ -1556,6 +1619,16 @@ function openCard(c: RoleCard) {
     scenario: c.scenario,
     first_message: c.first_message,
     system_prompt: c.system_prompt,
+    identity: c.identity ?? '',
+    appearance: c.appearance ?? '',
+    world_setting: c.world_setting ?? '',
+    keywords: c.keywords ?? '',
+    relationship: c.relationship ?? '',
+    user_persona: c.user_persona ?? '',
+    speech_style: c.speech_style ?? '',
+    example_dialogue: c.example_dialogue ?? '',
+    boundaries: c.boundaries ?? '',
+    alternate_greetings: c.alternate_greetings ?? '',
     audience: c.audience ?? effectiveAudience.value,
     reply_style: c.reply_style ?? (isAdultRole.value ? 'immersive' : 'concise'),
     style_prompt: c.style_prompt ?? '',

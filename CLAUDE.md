@@ -7,7 +7,7 @@
 
 | 类别 | 路径 | 说明 |
 |------|------|------|
-| 产品需求文档 | `docs/PRD-v1.3.0.md` | 最新需求规格（v1.3.0 含全年龄/成人向角色对话） |
+| 产品需求文档 | `docs/PRD-v1.4.0.md` | 最新需求规格（v1.4.0 含角色卡可填项扩展） |
 | 产品需求文档 | `docs/PRD-v1.0.0.md` | 初版需求（参考） |
 | 设计规范 | `docs/DESIGN.md` | Midnight Slate 设计系统（色板/字体/间距/组件） |
 | 实施计划 | `C:\Users\Administrator\.claude\plans\vue3-2-screen1-png-screen2-png-radiant-yeti.md` | 分步执行计划 |
@@ -19,7 +19,7 @@
 ## 工作说明
 
 ### 日常开发流程
-1. 每次开始工作时，参考 `docs/PRD-v1.3.0.md` 确认需求范围
+1. 每次开始工作时，参考 `docs/PRD-v1.4.0.md` 确认需求范围
 2. 组件样式严格遵循 `docs/DESIGN.md` 中的 Midnight Slate 设计 Token
 3. 每日结束前更新 `devlog/YYYY-MM-DD.md`，记录已完成事项和待办事项
 4. 遇到不确定的设计细节，优先从 `docs/DESIGN.md` 查找，找不到再问用户
